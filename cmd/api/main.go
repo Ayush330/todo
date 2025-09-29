@@ -9,9 +9,12 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
+var conn *amqp.Connection
+
 func main() {
-	conn, err := getRabbitMQConnection()
-	failOnError(err)
+	var errConn error
+	conn, errConn = getRabbitMQConnection()
+	failOnError(errConn)
 	defer conn.Close()
 	channel, err := conn.Channel()
 	failOnError(err)
@@ -25,6 +28,7 @@ func main() {
 		Handler: mux,
 	}
 
+	mux.HandleFunc("/healthz", healthzHandler)
 	mux.HandleFunc("/sendToQ", func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		//send to queue
@@ -69,5 +73,16 @@ func getRabbitMQConnection() (*amqp.Connection, error) {
 func failOnError(e error) {
 	if e != nil {
 		panic(e)
+	}
+}
+
+func healthzHandler(w http.ResponseWriter, r *http.Request) {
+	if conn == nil || conn.IsClosed() {
+		w.WriteHeader(http.StatusServiceUnavailable) // Respond with 503
+		w.Write([]byte("unhealthy: rabbitmq connection is not open"))
+		return
+	} else {
+		w.WriteHeader(http.StatusOK) // Respond with 200
+		w.Write([]byte("healthy"))
 	}
 }

@@ -14,8 +14,6 @@ kind: ConfigMap
 metadata:
     name: todo-app-config
 data:
-    RMQ_USERNAME: guest
-    RMQ_PASSWORD: guest
     RMQ_PORT: "5672"
     RMQ_HOST: rabbitmq-service
     RMQ_QUEUE_NAME: ayushQ
@@ -36,13 +34,37 @@ spec:
         spec:
             containers:
                 - name: server
-                  image: todo_server:1.0
+                  image: todo-server:1.2
                   imagePullPolicy: Never
                   ports:
                       - containerPort: 8080
                   envFrom:
                       - configMapRef:
                             name: todo-app-config
+                  env:
+                      - name: RMQ_USERNAME
+                        valueFrom:
+                            secretKeyRef:
+                                name: rabbitmq-creds
+                                key: RABBITMQ_USER
+                      - name: RMQ_PASSWORD
+                        valueFrom:
+                            secretKeyRef:
+                                name: rabbitmq-creds
+                                key: RABBITMQ_PASS
+                  readinessProbe:
+                      httpGet:
+                          path: /healthz
+                          port: 8080
+                      initialDelaySeconds: 5
+                      periodSeconds: 10
+
+                  livenessProbe:
+                      httpGet:
+                          path: /healthz
+                          port: 8080
+                      initialDelaySeconds: 5
+                      periodSeconds: 10
 
 ---
 apiVersion: apps/v1
@@ -66,6 +88,18 @@ spec:
                   envFrom:
                       - configMapRef:
                             name: todo-app-config
+
+                  env:
+                      - name: RMQ_USERNAME
+                        valueFrom:
+                            secretKeyRef:
+                                name: rabbitmq-creds
+                                key: RABBITMQ_USER
+                      - name: RMQ_PASSWORD
+                        valueFrom:
+                            secretKeyRef:
+                                name: rabbitmq-creds
+                                key: RABBITMQ_PASS
 
 ---
 apiVersion: v1
@@ -92,6 +126,13 @@ spec:
               paths:
                   - path: /sendToQ
                     pathType: Prefix
+                    backend:
+                        service:
+                            name: todo-proxy-service
+                            port:
+                                number: 80
+                  - path: /healthz
+                    pathType: Exact
                     backend:
                         service:
                             name: todo-proxy-service
